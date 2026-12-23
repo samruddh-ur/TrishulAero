@@ -1,0 +1,853 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>TrishulC2 Airport — Console Prototype | Trishul Aero</title>
+<meta name="robots" content="noindex" />
+<meta name="description" content="TrishulC2 Airport: unified airfield security console prototype — counter-UAS, perimeter, wildlife and ATC coordination on one operating picture." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet" />
+<link rel="icon" type="image/png" href="assets/img/logo.png" />
+<style>
+/* Tokens mirror assets/css/trishul.css */
+:root{
+  --bg:#07080a; --bg-elev:#0d0f12; --bg-elev-2:#131519;
+  --line:#1c1f24; --line-strong:#2a2e35;
+  --text:#e8eaec; --text-soft:#9aa0a8; --text-mute:#5e646d;
+  --accent:#ff7a18; --accent-glow:#ff7a1840; --accent-2:#4dd0e1;
+  --danger:#ff3b30; --ok:#34c759; --warn:#ffb84d;
+  --radius:2px; --radius-lg:4px;
+  --font-display:'Space Grotesk','Inter',system-ui,sans-serif;
+  --font-body:'Inter',system-ui,sans-serif;
+  --font-mono:'JetBrains Mono',ui-monospace,'SF Mono',Menlo,monospace;
+  --ease:cubic-bezier(.22,.61,.36,1);
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--text);font-family:var(--font-body);font-size:13px;line-height:1.45;-webkit-font-smoothing:antialiased;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.mono{font-family:var(--font-mono)}
+.k{font-family:var(--font-mono);font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--text-mute)}
+
+.app{display:grid;grid-template-rows:46px 1fr;height:100vh;min-height:640px}
+
+/* Top bar */
+.top{display:flex;align-items:center;gap:14px;padding:0 14px;border-bottom:1px solid var(--line);background:linear-gradient(#101216,#0a0b0e);white-space:nowrap;overflow-x:auto;scrollbar-width:none}
+.top::-webkit-scrollbar{display:none}
+.brand{display:flex;align-items:center;gap:10px;font-family:var(--font-display);font-size:15px;color:#fff;letter-spacing:-.01em}
+.brand img{width:22px;height:22px;object-fit:contain}
+.brand b{color:var(--accent);font-weight:500}
+.site{font-family:var(--font-mono);font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--text-mute);padding-left:14px;border-left:1px solid var(--line)}
+.chips{display:flex;gap:8px;margin-left:auto;align-items:center}
+.chip{font-family:var(--font-mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;border:1px solid var(--line-strong);padding:4px 8px;color:var(--text-soft);display:flex;gap:6px;align-items:center}
+.chip i{width:6px;height:6px;border-radius:50%;background:var(--ok);display:inline-block}
+.chip.threat[data-l="crit"]{color:var(--danger);border-color:var(--danger)}
+.chip.threat[data-l="crit"] i{background:var(--danger);animation:blink 1s steps(2) infinite}
+.chip.threat[data-l="high"]{color:var(--accent);border-color:var(--accent)} .chip.threat[data-l="high"] i{background:var(--accent)}
+.chip.threat[data-l="med"]{color:var(--warn);border-color:var(--warn)} .chip.threat[data-l="med"] i{background:var(--warn)}
+.ctrl{display:flex;border:1px solid var(--line-strong)}
+.ctrl button{font-family:var(--font-mono);font-size:10px;letter-spacing:.12em;padding:4px 9px;color:var(--text-soft);border-right:1px solid var(--line-strong)}
+.ctrl button:last-child{border-right:0}
+.ctrl button:hover{color:#fff;background:var(--bg-elev-2)}
+.ctrl button[aria-pressed="true"]{color:#000;background:var(--accent)}
+.ctrl button:focus-visible,.q-item:focus-visible,.step button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+
+/* Layout */
+.main{display:grid;grid-template-columns:270px minmax(0,1fr) 370px;min-height:0}
+.col{min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent}
+.left{border-right:1px solid var(--line);background:var(--bg-elev)}
+.right{border-left:1px solid var(--line);background:var(--bg-elev)}
+.center{display:grid;grid-template-rows:minmax(0,1fr) 178px;min-height:0;min-width:0}
+.ph{display:flex;justify-content:space-between;align-items:center;padding:12px 14px 10px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg-elev);z-index:2}
+.ph .k b{color:var(--accent);font-weight:500}
+
+/* Queue */
+.q-list{display:flex;flex-direction:column}
+.q-item{display:grid;grid-template-columns:3px 1fr;gap:10px;padding:11px 14px 11px 0;border-bottom:1px solid var(--line);text-align:left;width:100%;transition:background .2s}
+.q-item:hover{background:var(--bg-elev-2)}
+.q-item.sel{background:linear-gradient(90deg,rgba(255,122,24,.08),transparent)}
+.q-item .bar{background:var(--text-mute)}
+.q-item[data-sev="crit"] .bar{background:var(--danger)}
+.q-item[data-sev="high"] .bar{background:var(--accent)}
+.q-item[data-sev="med"] .bar{background:var(--warn)}
+.q-item[data-sev="low"] .bar{background:var(--accent-2)}
+.q-item.closed{opacity:.45}
+.q-item.closed .bar{background:var(--line-strong)}
+.q-top{display:flex;justify-content:space-between;gap:8px;font-family:var(--font-mono);font-size:10px;letter-spacing:.1em;color:var(--text-mute);text-transform:uppercase}
+.q-title{font-size:13px;color:#fff;margin-top:3px}
+.q-zone{font-size:11.5px;color:var(--text-soft);margin-top:1px}
+.q-empty{padding:18px 14px;color:var(--text-mute);font-size:12px}
+.layers{padding:6px 14px 16px;display:flex;flex-direction:column;gap:2px}
+.layers label{display:flex;align-items:center;gap:9px;padding:6px 0;color:var(--text-soft);font-size:12.5px;cursor:pointer}
+.layers input{accent-color:var(--accent);width:14px;height:14px}
+.layers label span{margin-left:auto;font-family:var(--font-mono);font-size:10px;color:var(--text-mute)}
+
+/* Map */
+.mapwrap{position:relative;min-height:0;background:#06070a;overflow:hidden;border-bottom:1px solid var(--line)}
+#map{width:100%;height:100%;display:block}
+.hud{position:absolute;font-family:var(--font-mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--text-mute);line-height:1.6;pointer-events:none}
+.hud b{color:var(--accent);font-weight:500}
+.hud.tl{top:10px;left:12px}.hud.tr{top:10px;right:12px;text-align:right}.hud.bl{bottom:10px;left:12px}.hud.br{bottom:10px;right:12px;text-align:right}
+.lbl{font-family:var(--font-mono);font-size:9px;letter-spacing:.08em;fill:var(--text-mute)}
+.lbl.rw{fill:#c9ccd1;font-size:10px}
+.trk{cursor:pointer}
+.trk text{font-family:var(--font-mono);font-size:9.5px;letter-spacing:.04em}
+.pulse{animation:pulse 1.4s var(--ease) infinite;transform-box:fill-box;transform-origin:center}
+.fence-alarm{stroke:var(--danger)!important;stroke-width:3!important;animation:blink .8s steps(2) infinite}
+@keyframes pulse{0%{transform:scale(.6);opacity:.9}100%{transform:scale(1.8);opacity:0}}
+@keyframes blink{50%{opacity:.25}}
+
+/* Bottom strip */
+.strip{display:grid;grid-template-columns:1fr 1fr 1.25fr;min-height:0;background:var(--bg-elev)}
+.cell{padding:12px 14px;border-right:1px solid var(--line);min-height:0;overflow:auto;display:flex;flex-direction:column;gap:8px}
+.cell:last-child{border-right:0}
+.rw-row{display:flex;justify-content:space-between;align-items:center;border-bottom:1px dashed var(--line);padding-bottom:7px}
+.rw-row .n{font-family:var(--font-display);font-size:15px;color:#fff}
+.tag{font-family:var(--font-mono);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;padding:3px 7px;border:1px solid currentColor}
+.tag.ok{color:var(--ok)}.tag.hold{color:var(--danger)}.tag.warn{color:var(--warn)}
+.atc{font-size:11.5px;color:var(--text-soft);display:flex;flex-direction:column;gap:4px}
+.atc div{display:grid;grid-template-columns:30px 1fr;gap:6px}
+.atc .d{font-family:var(--font-mono);font-size:9.5px;color:var(--accent);padding-top:1px}
+.atc .d.in{color:var(--ok)}
+.lane{display:grid;grid-template-columns:58px 1fr 62px;gap:9px;align-items:center}
+.lane .n{font-family:var(--font-mono);font-size:10px;letter-spacing:.12em;color:var(--text-soft)}
+.lane .b{height:6px;background:#14171c;overflow:hidden}
+.lane .b i{display:block;height:100%;background:linear-gradient(90deg,var(--accent-2),#9be7f0);transition:width .5s var(--ease)}
+.lane .v{font-family:var(--font-mono);font-size:10px;color:var(--ok);text-align:right}
+.lane .v.off{color:var(--text-mute)}
+.log{display:flex;flex-direction:column;gap:3px;font-size:11.5px}
+.log div{display:grid;grid-template-columns:54px 42px 1fr;gap:6px;color:var(--text-soft)}
+.log .t{font-family:var(--font-mono);font-size:10px;color:var(--text-mute);padding-top:1px}
+.log .w{font-family:var(--font-mono);font-size:10px;color:var(--accent-2);padding-top:1px}
+.log .warn{color:var(--warn)} .log .crit{color:var(--danger)}
+
+/* Detail */
+.detail{padding:16px}
+.d-head{display:flex;justify-content:space-between;align-items:center}
+.sev{font-family:var(--font-mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;padding:3px 8px;border:1px solid currentColor}
+.sev.crit{color:var(--danger)}.sev.high{color:var(--accent)}.sev.med{color:var(--warn)}.sev.low{color:var(--accent-2)}.sev.closed{color:var(--text-mute)}
+.d-title{font-family:var(--font-display);font-size:21px;color:#fff;margin-top:12px;letter-spacing:-.01em;line-height:1.2}
+.d-zone{color:var(--text-soft);margin-top:4px}
+.reads{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line);margin-top:16px}
+.read{background:var(--bg-elev);padding:10px 12px}
+.read .val{font-family:var(--font-display);font-size:19px;color:#fff;margin-top:2px}
+.read .val small{font-size:11px;color:var(--text-soft);margin-left:2px}
+.risk{grid-column:1/-1}
+.risk .rb{height:6px;background:#14171c;margin-top:8px;overflow:hidden}
+.risk .rb i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--warn),var(--danger));transition:width .4s var(--ease)}
+.note{margin-top:14px;border-left:2px solid var(--accent-2);padding:8px 12px;background:rgba(77,208,225,.05);color:var(--text-soft);font-size:12.5px}
+.sec{margin-top:20px;margin-bottom:8px;display:flex;justify-content:space-between}
+.steps{list-style:none;display:flex;flex-direction:column;gap:6px;counter-reset:s}
+.step button{width:100%;display:grid;grid-template-columns:22px 1fr auto;gap:10px;align-items:center;text-align:left;border:1px solid var(--line-strong);padding:10px 12px;background:var(--bg);transition:border-color .2s,background .2s}
+.step button:hover:not(:disabled){border-color:var(--accent);background:rgba(255,122,24,.05)}
+.step button:disabled{cursor:default}
+.step .num{font-family:var(--font-mono);font-size:10px;color:var(--text-mute);width:20px;height:20px;border:1px solid var(--line-strong);display:grid;place-items:center}
+.step .lab{color:#fff;font-size:13px}
+.step .sub{display:block;color:var(--text-mute);font-size:11.5px;margin-top:1px}
+.step .st{font-family:var(--font-mono);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--accent)}
+.step.wait button{opacity:.45}
+.step.wait .st{color:var(--text-mute)}
+.step.done button{border-color:rgba(52,199,89,.35);background:rgba(52,199,89,.04)}
+.step.done .num{border-color:var(--ok);color:var(--ok)}
+.step.done .st{color:var(--ok)}
+.step.locked button{border-style:dashed;opacity:.6}
+.step.locked .st{color:var(--text-mute)}
+.closedmsg{margin-top:16px;color:var(--ok);font-family:var(--font-mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase}
+.foot{padding:12px 16px;border-top:1px solid var(--line);color:var(--text-mute);font-size:11px}
+
+/* Responsive */
+@media (max-width:1180px){
+  .main{grid-template-columns:240px minmax(0,1fr)}
+  .right{grid-column:1/-1;border-left:0;border-top:1px solid var(--line)}
+  body{overflow:auto}
+  .app{height:auto}
+  .center{grid-template-rows:62vh auto}
+  .col{overflow:visible}
+}
+@media (max-width:760px){
+  .main{grid-template-columns:1fr}
+  .left{border-right:0;border-bottom:1px solid var(--line)}
+  .center{grid-template-rows:auto auto;order:-1}
+  .mapwrap{aspect-ratio:1000/620}
+  .strip{grid-template-columns:1fr}
+  .cell{border-right:0;border-bottom:1px solid var(--line);max-height:220px}
+  .hud.tr,.hud.br{display:none}
+  .site{display:none}
+}
+@media (prefers-reduced-motion:reduce){.pulse,.fence-alarm,.chip.threat i{animation:none}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand"><img src="assets/img/logo.png" alt="" />Trishul<b>C2</b>&nbsp;Airport</div>
+    <div class="site">Airfield security · Demo airfield · RWY 09L/27R · 09R/27L</div>
+    <div class="chips">
+      <span class="chip threat" id="threat" data-l="low"><i></i><span id="threatTxt">Threat · Normal</span></span>
+      <span class="chip"><i></i>Sensors 14/14</span>
+      <span class="chip"><i></i>ADS-B live</span>
+      <span class="chip mono" id="clock">UTC --:--:--</span>
+      <span class="chip mono" id="simt">T+00:00</span>
+      <div class="ctrl" role="group" aria-label="Simulation controls">
+        <button id="pause" aria-pressed="false">Pause</button>
+        <button data-sp="1" aria-pressed="true">1×</button>
+        <button data-sp="2" aria-pressed="false">2×</button>
+        <button data-sp="4" aria-pressed="false">4×</button>
+        <button id="restart">Restart</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="main">
+    <aside class="col left">
+      <div class="ph"><span class="k">Alert queue · <b id="qcount">0</b> open</span></div>
+      <div class="q-list" id="queue"></div>
+      <div class="ph" style="position:static;margin-top:8px"><span class="k">Map layers</span></div>
+      <div class="layers">
+        <label><input type="checkbox" data-layer="L-corr" checked />Approach / departure corridors</label>
+        <label><input type="checkbox" data-layer="L-rings" checked />Range rings<span>2 · 4 km</span></label>
+        <label><input type="checkbox" data-layer="L-fence" checked />Perimeter fence<span>6 sectors</span></label>
+        <label><input type="checkbox" data-layer="L-sensors" checked />Sensors &amp; coverage<span>14</span></label>
+        <label><input type="checkbox" data-layer="L-adsb" checked />ADS-B traffic</label>
+      </div>
+    </aside>
+
+    <section class="center">
+      <div class="mapwrap">
+        <svg id="map" viewBox="0 0 1000 620" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Airfield common operating picture">
+          <defs>
+            <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#10131a" stroke-width="1"/></pattern>
+            <linearGradient id="sweepG" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#4dd0e1" stop-opacity="0"/><stop offset="1" stop-color="#4dd0e1" stop-opacity=".22"/></linearGradient>
+          </defs>
+          <rect width="1000" height="620" fill="#06070a"/>
+          <rect width="1000" height="620" fill="url(#grid)"/>
+
+          <g id="L-rings" fill="none" stroke="#1e232b" stroke-dasharray="3 5">
+            <circle cx="500" cy="320" r="150"/><circle cx="500" cy="320" r="300"/>
+            <text class="lbl" x="504" y="166" stroke="none">2 KM</text>
+            <text class="lbl" x="504" y="16" stroke="none">4 KM · NO-DRONE ZONE</text>
+          </g>
+
+          <g id="L-corr">
+            <polygon points="350,357 0,297 0,417" fill="rgba(77,208,225,.05)" stroke="rgba(77,208,225,.35)" stroke-dasharray="4 4"/>
+            <polygon points="680,287 1000,232 1000,342" fill="rgba(77,208,225,.035)" stroke="rgba(77,208,225,.25)" stroke-dasharray="4 4"/>
+            <text class="lbl" x="14" y="290" fill="#4dd0e1" style="fill:#4dd0e1;opacity:.7">DEP CORRIDOR 27L ←</text>
+            <text class="lbl" x="868" y="226" style="fill:#4dd0e1;opacity:.6">→ ARR 27R</text>
+          </g>
+
+          <g id="L-fence" fill="none" stroke="#353a43" stroke-width="1.5">
+            <polygon points="300,240 700,240 720,450 280,450"/>
+            <line id="fenceN2" x1="433" y1="240" x2="566" y2="240" stroke="#353a43" stroke-width="1.5"/>
+            <text class="lbl" x="350" y="234" stroke="none">N-1</text>
+            <text class="lbl" x="490" y="234" stroke="none">N-2</text>
+            <text class="lbl" x="630" y="234" stroke="none">N-3</text>
+            <text class="lbl" x="350" y="464" stroke="none">S-1</text>
+            <text class="lbl" x="726" y="350" stroke="none">E-1</text>
+            <text class="lbl" x="252" y="350" stroke="none">W-1</text>
+          </g>
+
+          <g id="airfield">
+            <!-- taxiways -->
+            <g stroke="#1b1f26" stroke-width="5" fill="none">
+              <path d="M340,297 V357"/><path d="M470,287 V395"/><path d="M560,287 V395"/><path d="M660,287 V372"/>
+              <path d="M340,327 H660"/>
+            </g>
+            <!-- runways -->
+            <rect x="320" y="282" width="360" height="10" fill="#20242b"/>
+            <rect x="350" y="352" width="300" height="10" fill="#20242b"/>
+            <path d="M330,287 H670" stroke="#5e646d" stroke-dasharray="8 8" stroke-width=".8"/>
+            <path d="M360,357 H640" stroke="#5e646d" stroke-dasharray="8 8" stroke-width=".8"/>
+            <text class="lbl rw" x="296" y="291">09L</text><text class="lbl rw" x="686" y="291">27R</text>
+            <text class="lbl rw" x="326" y="361">09R</text><text class="lbl rw" x="656" y="361">27L</text>
+            <!-- terminal / apron -->
+            <rect x="430" y="395" width="150" height="26" fill="#0f1217" stroke="#262a31"/>
+            <rect x="440" y="421" width="130" height="16" fill="#14171d" stroke="#262a31"/>
+            <text class="lbl" x="470" y="412">TERMINAL</text>
+            <circle cx="610" cy="412" r="8" fill="none" stroke="#ff7a18" stroke-opacity=".6"/>
+            <text class="lbl" x="606" y="415" style="fill:#ff7a18;font-size:8px">H</text>
+            <text class="lbl" x="622" y="415">ISR PAD</text>
+          </g>
+
+          <g id="L-sensors">
+            <g fill="rgba(77,208,225,.045)" stroke="none">
+              <polygon points="300,300 120,190 110,340"/>
+              <polygon points="500,245 420,140 580,140"/>
+              <polygon points="705,330 880,240 880,400"/>
+              <polygon points="600,445 520,560 690,560"/>
+            </g>
+            <g id="sweep"><path d="M500,300 L500,20 A280,280 0 0,1 640,57 Z" fill="url(#sweepG)"/></g>
+            <circle cx="500" cy="300" r="5" fill="#06070a" stroke="#4dd0e1"/>
+            <text class="lbl" x="508" y="312">R-1</text>
+            <g fill="#4dd0e1">
+              <rect x="316" y="246" width="7" height="7" transform="rotate(45 319.5 249.5)"/>
+              <rect x="687" y="256" width="7" height="7" transform="rotate(45 690.5 259.5)"/>
+              <rect x="497" y="456" width="7" height="7" transform="rotate(45 500.5 459.5)"/>
+            </g>
+            <text class="lbl" x="326" y="254">RF-1</text><text class="lbl" x="698" y="264">RF-2</text><text class="lbl" x="508" y="472">RF-3</text>
+            <g fill="#06070a" stroke="#9aa0a8">
+              <circle cx="300" cy="300" r="3.5"/><circle cx="500" cy="245" r="3.5"/><circle cx="705" cy="330" r="3.5"/><circle cx="600" cy="445" r="3.5"/>
+            </g>
+            <text class="lbl" x="268" y="314">EO-1</text><text class="lbl" x="510" y="258">EO-2</text><text class="lbl" x="712" y="344">EO-3</text><text class="lbl" x="610" y="458">EO-4</text>
+          </g>
+
+          <g id="dyn"></g>
+        </svg>
+        <div class="hud tl"><b>COP</b> · Common operating picture<br/>Fusion loop &lt;100 ms</div>
+        <div class="hud tr">Tracks <b id="hudTracks">0</b><br/>Wind 270° 08 kt</div>
+        <div class="hud bl">On-prem · AES-256 · ATC link nominal</div>
+        <div class="hud br">Simulated scenario · time compressed</div>
+      </div>
+
+      <div class="strip">
+        <div class="cell">
+          <span class="k">Runways &amp; tower link</span>
+          <div class="rw-row"><span class="n">27R</span><span class="tag ok" id="rwA">Arrivals · active</span></div>
+          <div class="rw-row"><span class="n">27L</span><span class="tag ok" id="rwB">Departures · active</span></div>
+          <div class="atc" id="atc"></div>
+        </div>
+        <div class="cell">
+          <span class="k" id="fusionTitle">Sensor fusion</span>
+          <div id="fusion" style="display:flex;flex-direction:column;gap:9px"></div>
+        </div>
+        <div class="cell">
+          <span class="k">Audit log · tamper-evident</span>
+          <div class="log" id="log"></div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="col right">
+      <div class="ph"><span class="k">Incident</span><span class="k" id="dId"></span></div>
+      <div class="detail" id="detail"></div>
+      <div class="foot">Prototype with simulated data. Response options follow a civil-airport doctrine: detect, classify, locate, coordinate with ATC, dispatch. No kinetic engagement on the airfield.</div>
+    </aside>
+  </div>
+</div>
+
+<script>
+(() => {
+  const NS = 'http://www.w3.org/2000/svg';
+  const $ = s => document.querySelector(s);
+  const dyn = $('#dyn');
+  const M_PER_U = 13.3;            // metres per map unit (for readouts)
+  const RADAR = [500, 300];
+  const THR27L = [350, 357];
+  const PILOT = [150, 140];
+  const PAD = [610, 412];
+
+  const PATH = {
+    uas:  [[150,140],[190,190],[220,250],[232,310],[222,350],[205,362]],
+    qrt:  [[520,440],[330,440],[292,345],[240,250],[165,152]],
+    arr:  [[1040,287],[680,287]],
+    roll: [[680,287],[470,287]],
+    taxi: [[470,287],[470,395]],
+    dRoll:[[650,357],[400,357]],
+    dClimb:[[400,357],[-40,357]]
+  };
+
+  // ---------- helpers ----------
+  function el(tag, a, p){ const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); if (p) p.appendChild(e); return e; }
+  function plen(p){ let L = 0; for (let i = 1; i < p.length; i++) L += Math.hypot(p[i][0]-p[i-1][0], p[i][1]-p[i-1][1]); return L; }
+  function at(p, d){
+    for (let i = 1; i < p.length; i++){
+      const a = p[i-1], b = p[i], l = Math.hypot(b[0]-a[0], b[1]-a[1]);
+      if (d <= l){ const f = d / l; return [a[0]+(b[0]-a[0])*f, a[1]+(b[1]-a[1])*f, Math.atan2(b[1]-a[1], b[0]-a[0])]; }
+      d -= l;
+    }
+    const a = p[p.length-2], b = p[p.length-1];
+    return [b[0], b[1], Math.atan2(b[1]-a[1], b[0]-a[0])];
+  }
+  const ease = f => f < .5 ? 2*f*f : 1 - Math.pow(-2*f+2, 2)/2;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const fmt = t => String(Math.floor(t/60)).padStart(2,'0') + ':' + String(Math.floor(t%60)).padStart(2,'0');
+  const utc = () => new Date().toISOString().slice(11,19);
+  const km = (a, b) => (Math.hypot(a[0]-b[0], a[1]-b[1]) * M_PER_U / 1000);
+  const SEV_RANK = { closed:-1, low:0, med:1, high:2, crit:3 };
+  const SEV_TXT = { low:'Low', med:'Medium', high:'High', crit:'Critical', closed:'Closed' };
+
+  function inCorridor(x, y){ if (x >= 350) return false; const hw = 5 + 60 * (350 - x) / 350; return Math.abs(y - 357) < hw; }
+
+  // ---------- track graphics ----------
+  function mkPlane(cls){
+    const g = el('g', { class:'trk ' + cls }, dyn);
+    const s = el('path', { d:'M0,-7 L4.5,5 L0,2.5 L-4.5,5Z', fill:'#4dd0e1' }, g);
+    const t = el('text', { x:9, y:-6, fill:'#4dd0e1' }, g);
+    return { g, s, t };
+  }
+  function place(o, x, y, rad){
+    o.g.setAttribute('transform', `translate(${x.toFixed(1)},${y.toFixed(1)})`);
+    if (o.s && rad != null) o.s.setAttribute('transform', `rotate(${(rad*180/Math.PI + 90).toFixed(1)})`);
+  }
+  const show = (o, v) => o.g.style.display = v ? '' : 'none';
+
+  let S, G;
+
+  function buildGraphics(){
+    dyn.innerHTML = '';
+    G = {};
+    G.trail = el('polyline', { fill:'none', stroke:'#ff3b30', 'stroke-opacity':.45, 'stroke-width':1.2, 'stroke-dasharray':'2 3' }, dyn);
+    // operator estimate
+    G.pilot = { g: el('g', { class:'trk', style:'display:none' }, dyn) };
+    el('ellipse', { rx:20, ry:13, fill:'rgba(255,59,48,.08)', stroke:'#ff3b30', 'stroke-dasharray':'3 3' }, G.pilot.g);
+    el('circle', { r:2, fill:'#ff3b30' }, G.pilot.g);
+    G.pilot.t = el('text', { x:24, y:4, fill:'#ff3b30' }, G.pilot.g); G.pilot.t.textContent = 'OPERATOR EST ±60 m';
+    place(G.pilot, PILOT[0], PILOT[1]);
+    // UAS
+    G.uas = { g: el('g', { class:'trk', style:'display:none' }, dyn) };
+    G.uas.ring = el('circle', { r:10, fill:'none', stroke:'#ff3b30', class:'pulse' }, G.uas.g);
+    G.uas.s = el('rect', { x:-4.5, y:-4.5, width:9, height:9, fill:'#ff3b30', transform:'rotate(45)' }, G.uas.g);
+    G.uas.t = el('text', { x:12, y:-8, fill:'#ff3b30' }, G.uas.g);
+    G.uas.g.addEventListener('click', () => select('INC-0412'));
+    // aircraft
+    G.arr = mkPlane('adsb'); G.dep = mkPlane('adsb');
+    // QRT
+    G.qrt = { g: el('g', { class:'trk' }, dyn) };
+    el('rect', { x:-4, y:-4, width:8, height:8, fill:'#34c759' }, G.qrt.g);
+    G.qrt.t = el('text', { x:8, y:12, fill:'#34c759' }, G.qrt.g); G.qrt.t.textContent = 'QRT-2';
+    // ISR
+    G.isr = { g: el('g', { class:'trk' }, dyn) };
+    G.isr.s = el('path', { d:'M0,-6 L5,5 L-5,5Z', fill:'#ff7a18' }, G.isr.g);
+    G.isr.t = el('text', { x:8, y:-6, fill:'#ff7a18' }, G.isr.g); G.isr.t.textContent = 'ISR-1';
+    // birds
+    G.birds = { g: el('g', { class:'trk', style:'display:none' }, dyn), dots:[] };
+    for (let i = 0; i < 9; i++) G.birds.dots.push(el('circle', { r:1.8, fill:'#ffb84d' }, G.birds.g));
+    G.birds.t = el('text', { x:26, y:-18, fill:'#ffb84d' }, G.birds.g); G.birds.t.textContent = 'BIRDS ~40';
+    G.birds.g.addEventListener('click', () => select('INC-0414'));
+    // ADS-B layer toggle targets
+    G.arr.g.dataset.layer = 'L-adsb'; G.dep.g.dataset.layer = 'L-adsb';
+    applyLayers();
+  }
+
+  // ---------- incidents ----------
+  function addInc(inc){
+    inc.status = 'open'; inc.created = S.t; inc.done = {};
+    S.incidents.unshift(inc);
+    log('SYS', 'New alert ' + inc.id + ': ' + inc.title, inc.sev === 'crit' ? 'crit' : (inc.sev === 'high' ? 'warn' : ''));
+    if (!S.sel || getInc(S.sel).status === 'closed') S.sel = inc.id;
+    renderAll();
+  }
+  const getInc = id => S.incidents.find(i => i.id === id);
+  function closeInc(inc){ inc.status = 'closed'; log('OPS-1', inc.id + ' closed · report queued for regulator'); }
+
+  function uasSev(){
+    if (S.uasLanded) return 'low';
+    if (S.inCorr) return 'crit';
+    return S.uasStage >= 2 ? 'high' : 'med';
+  }
+  function uasRisk(){
+    if (S.uasLanded || !S.uas) return 0;
+    let r = [0, .3, .45, .55][S.uasStage] || 0;
+    const { x, y } = S.uas;
+    if (S.inCorr){ const hw = 5 + 60 * (350 - x) / 350; r += .1 + .33 * (1 - Math.abs(y - 357) / hw); }
+    else r += .15 * clamp(1 - km([x,y], THR27L) / 4, 0, 1);
+    if (S.atcHold) r -= .12;
+    return clamp(r, 0, .99);
+  }
+
+  function atcSend(msg){ S.atc.unshift({ d:'out', msg }); if (S.atc.length > 4) S.atc.pop(); log('OPS-1', 'To TWR: ' + msg); renderRunway(); }
+  function atcRecv(msg){ S.atc.unshift({ d:'in', msg }); if (S.atc.length > 4) S.atc.pop(); log('TWR', msg); renderRunway(); }
+
+  function stepsFor(inc){
+    if (inc.type === 'uas') return [
+      { k:'confirm', label:'Confirm visual on EO/IR', sub:'Slew EO-1 to TRK-07 and verify classification',
+        en:() => S.uasStage >= 3, wait:'Awaiting EO classification',
+        run:() => log('OPS-1', 'Visual confirmed on EO-1 — Class-1 multirotor, no payload visible') },
+      { k:'atc', label:'Alert tower · request departure hold 27L', sub:'Hotline to TWR + data-link message',
+        en:() => inc.done.confirm, wait:'Confirm visual first',
+        run:() => {
+          S.atcHold = true;
+          atcSend(`UAS ALERT TRK-07 · west departure corridor 27L · ${Math.round(S.uasAlt)} m AGL · request hold departures 27L`);
+          later(2.2, () => atcRecv('ACK — departures 27L on hold. Arrivals 27R continuing, monitoring.'));
+        } },
+      { k:'qrt', label:'Dispatch QRT-2 to operator estimate', sub:'Quick-reaction team · vehicle, outside perimeter',
+        en:() => inc.done.confirm && S.pilotEst, wait:'Awaiting operator triangulation',
+        run:() => { S.qrtGo = true; log('OPS-1', 'QRT-2 dispatched to operator estimate (NW, 2.9 km)'); } },
+      { k:'isr', label:'Launch ISR-1 to shadow target', sub:'Own drone keeps EO lock · stand-off, no contact',
+        en:() => inc.done.confirm && !S.uasLanded, wait:'Confirm visual first',
+        run:() => { S.isrState = 'out'; log('OPS-1', 'ISR-1 launched from pad H1 — shadowing TRK-07'); } },
+      { k:'close', label:'Close incident & file report', sub:'Releases departure hold · evidence pack to regulator queue',
+        en:() => S.uasLanded, wait:'Target still airborne',
+        run:() => {
+          closeInc(inc);
+          if (S.atcHold){
+            S.atcHold = false;
+            atcSend('TRK-07 resolved, operator detained. Departure hold 27L can be lifted.');
+            later(2, () => atcRecv('ACK — resuming departures 27L.'));
+            S.dep.sched = Math.max(S.dep.sched, S.t + 4);
+          }
+        } }
+    ];
+    if (inc.type === 'fence') return [
+      { k:'slew', label:'Slew EO-2 to sector N-2', sub:'Auto-cue camera to vibration point',
+        en:() => true,
+        run:() => later(1.6, () => {
+          inc.note = 'EO-2: animal (canine) · 89% · no human detected along N-2';
+          inc.sev = 'low'; inc.lanes[1].v = .89;
+          log('SYS', 'EO-2 classified N-2 fence event: animal (canine) 89%');
+          renderAll();
+        }) },
+      { k:'patrol', label:'Send patrol PTL-1 to inspect fence', sub:'Optional · physical check for damage',
+        en:() => true, run:() => log('OPS-1', 'PTL-1 tasked to inspect fence sector N-2') },
+      { k:'close', label:'Close as nuisance alarm', sub:'Logged for sensor tuning',
+        en:() => !!inc.note, wait:'Classify first',
+        run:() => { closeInc(inc); $('#fenceN2').classList.remove('fence-alarm'); } }
+    ];
+    if (inc.type === 'birds') return [
+      { k:'twr', label:'Advise tower · bird activity 27R', sub:'Pilots on approach get a bird advisory',
+        en:() => true,
+        run:() => { atcSend('Bird activity east of 27R threshold, ~40 birds, below 150 m'); later(1.8, () => atcRecv('ACK — bird advisory issued to arrivals 27R.')); } },
+      { k:'wild', label:'Dispatch wildlife control', sub:'Dispersal team · east apron gate',
+        en:() => true, run:() => log('OPS-1', 'Wildlife control dispatched for dispersal, 27R east') },
+      { k:'close', label:'Close after dispersal', sub:'Radar bird-mode confirms area clear',
+        en:() => inc.done.twr && inc.done.wild, wait:'Advise tower and dispatch first',
+        run:() => { closeInc(inc); S.birdsOut = true; } }
+    ];
+    return [];
+  }
+
+  // ---------- scenario ----------
+  const SCRIPT = [
+    [3, () => {
+      S.uas = { d:0, x:PATH.uas[0][0], y:PATH.uas[0][1], a:0, trail:[] }; S.uasStage = 1; show(G.uas, true);
+      addInc({ id:'INC-0412', type:'uas', sev:'med', title:'RF emission · 2.4 GHz control link', zone:'NW · outside perimeter',
+        lanes:[{n:'RF', v:.42},{n:'RADAR', v:0},{n:'EO/IR', v:0},{n:'ADS-B', v:null, txt:'none'}] });
+    }],
+    [6.5, () => {
+      S.uasStage = 2; const i = getInc('INC-0412'); i.title = 'Unidentified UAS · NW sector'; i.lanes[1].v = .81; i.lanes[0].v = .58;
+      log('SYS', 'Radar R-1 correlated RF-1 detection → fused track TRK-07'); renderAll();
+    }],
+    [9.5, () => {
+      S.uasStage = 3; const i = getInc('INC-0412'); i.title = 'Class-1 multirotor UAS'; i.lanes[2].v = .94;
+      log('SYS', 'EO-1 auto-classified TRK-07: Class-1 multirotor (94%) · no transponder', 'warn'); renderAll();
+    }],
+    [11.5, () => {
+      S.pilotEst = true; show(G.pilot, true); getInc('INC-0412').lanes[0].v = .88;
+      log('SYS', 'RF-1 / RF-3 triangulation: operator estimate ±60 m, 2.9 km NW'); renderAll();
+    }],
+    [14, () => {
+      $('#fenceN2').classList.add('fence-alarm');
+      addInc({ id:'INC-0413', type:'fence', sev:'med', title:'Fence vibration · sector N-2', zone:'North perimeter · airside',
+        lanes:[{n:'FENCE', v:.76},{n:'EO-2', v:0},{n:'THERMAL', v:.4},{n:'ACCESS', v:null, txt:'no badge'}] });
+    }],
+    [25, () => {
+      S.birds = { x:770, y:300 }; show(G.birds, true);
+      addInc({ id:'INC-0414', type:'birds', sev:'med', title:'Bird activity · 27R approach', zone:'East · arrival corridor',
+        lanes:[{n:'RADAR', v:.88, txt:'bird mode'},{n:'EO-3', v:.71},{n:'RF', v:null, txt:'n/a'},{n:'ADS-B', v:null, txt:'2 arr'}] });
+    }]
+  ];
+
+  function later(dt, fn){ S.q.push({ t:S.t + dt, fn }); }
+
+  function reset(){
+    const speed = S ? S.speed : 1;
+    S = { t:0, speed, paused:false, q:[], log:[], incidents:[], sel:null, atc:[],
+      script: SCRIPT.map(e => ({ t:e[0], fn:e[1], done:false })),
+      uas:null, uasStage:0, uasAlt:95, inCorr:false, pilotEst:false, pilotFound:false, recall:false, uasLanded:false,
+      atcHold:false, dep:{ cs:'TRS 551', state:'hold', t0:0, sched:44, noted:false },
+      qrtGo:false, qrtD:0, qrtArrived:false,
+      isrState:'pad', isr:[PAD[0], PAD[1]], isrA:0,
+      birds:null, birdsOut:false, lastSev:'', lastThreat:'' };
+    $('#fenceN2').classList.remove('fence-alarm');
+    $('#pause').textContent = 'Pause'; $('#pause').setAttribute('aria-pressed', 'false');
+    buildGraphics();
+    log('SYS', 'Console online · 4 sensor domains nominal · ADS-B feed live');
+    renderAll();
+  }
+
+  // ---------- simulation tick ----------
+  function update(dt){
+    S.t += dt;
+    for (const e of S.script) if (!e.done && S.t >= e.t){ e.done = true; e.fn(); }
+    for (let i = S.q.length - 1; i >= 0; i--) if (S.t >= S.q[i].t){ const f = S.q[i].fn; S.q.splice(i, 1); f(); }
+
+    // UAS
+    if (S.uas && !S.uasLanded){
+      const u = S.uas;
+      if (S.recall){
+        const dx = PILOT[0] - u.x, dy = PILOT[1] - u.y, d = Math.hypot(dx, dy);
+        if (d < 2){
+          S.uasLanded = true; show(G.uas, false); G.trail.setAttribute('points', '');
+          log('QRT-2', 'UAS landed and secured at operator position'); S.isrState = 'rtb'; renderAll();
+        } else { const s = Math.min(d, 20 * dt); u.x += dx/d*s; u.y += dy/d*s; }
+      } else {
+        const L = plen(PATH.uas);
+        u.d += 11 * dt;
+        if (u.d < L){ const p = at(PATH.uas, u.d); u.x = p[0]; u.y = p[1]; }
+        else { u.a += dt * .7; const e = PATH.uas[PATH.uas.length-1]; u.x = e[0] + Math.cos(u.a)*12 - 12; u.y = e[1] + Math.sin(u.a)*7; }
+      }
+      u.trail.push([u.x, u.y]); if (u.trail.length > 90) u.trail.shift();
+      S.uasAlt = 95 + 28 * Math.sin(S.t / 4);
+      const ic = inCorridor(u.x, u.y);
+      if (ic !== S.inCorr){ S.inCorr = ic; if (ic && !S.uasLanded) log('SYS', 'TRK-07 entered departure corridor 27L', 'crit'); }
+      const i = getInc('INC-0412');
+      if (i && i.status !== 'closed'){ const sv = uasSev(); if (sv !== i.sev){ i.sev = sv; renderAll(); } }
+    }
+
+    // QRT
+    if (S.qrtGo && !S.qrtArrived){
+      S.qrtD += 24 * dt;
+      if (S.qrtD >= plen(PATH.qrt)){
+        S.qrtArrived = true; S.pilotFound = true; S.recall = true;
+        log('QRT-2', 'On scene — operator located, ordered to land the drone');
+        renderAll();
+      }
+    }
+
+    // ISR
+    if (S.isrState === 'out' || S.isrState === 'shadow'){
+      if (S.uas && !S.uasLanded){
+        S.isrA += dt * 1.6;
+        const tx = S.uas.x + Math.cos(S.isrA) * 20, ty = S.uas.y + Math.sin(S.isrA) * 20;
+        const dx = tx - S.isr[0], dy = ty - S.isr[1], d = Math.hypot(dx, dy);
+        const s = Math.min(d, (S.isrState === 'out' ? 48 : 60) * dt);
+        if (d > .01){ S.isr[0] += dx/d*s; S.isr[1] += dy/d*s; }
+        if (S.isrState === 'out' && d < 6){ S.isrState = 'shadow'; log('ISR-1', 'On station · EO lock on TRK-07'); }
+      } else S.isrState = 'rtb';
+    } else if (S.isrState === 'rtb'){
+      const dx = PAD[0] - S.isr[0], dy = PAD[1] - S.isr[1], d = Math.hypot(dx, dy);
+      if (d < 1.5){ S.isrState = 'pad'; S.isr = [PAD[0], PAD[1]]; log('ISR-1', 'Recovered on pad H1'); }
+      else { const s = Math.min(d, 48 * dt); S.isr[0] += dx/d*s; S.isr[1] += dy/d*s; }
+    }
+
+    // Departures
+    const d = S.dep;
+    if (d.state === 'hold' && S.t >= d.sched){
+      if (S.atcHold){
+        if (!d.noted){ d.noted = true; log('TWR', d.cs + ' holding short 27L — departure hold in effect', 'warn'); }
+      } else {
+        if (S.uas && !S.uasLanded && S.inCorr) log('SYS', d.cs + ' departed 27L with UAS in corridor — no hold issued', 'crit');
+        else log('TWR', d.cs + ' cleared for takeoff 27L');
+        d.state = 'roll'; d.t0 = S.t;
+      }
+    } else if (d.state === 'roll' && S.t - d.t0 > 6){ d.state = 'climb'; }
+    else if (d.state === 'climb' && S.t - d.t0 > 14){
+      const next = { 'TRS 551':'TRS 618', 'TRS 618':'TRS 702', 'TRS 702':'TRS 551' }[d.cs];
+      S.dep = { cs:next, state:'hold', t0:0, sched:S.t + 30, noted:false };
+    }
+
+    // Birds drift
+    if (S.birds){ S.birds.x -= dt * 1.5; if (S.birdsOut){ S.birds.x += dt * 22; S.birds.y -= dt * 14; if (S.birds.y < 120){ S.birds = null; show(G.birds, false); } } }
+  }
+
+  // ---------- drawing ----------
+  let lastLive = 0;
+  function draw(realT){
+    $('#sweep').setAttribute('transform', `rotate(${(realT / 22) % 360} 500 300)`);
+
+    // arrivals loop (50 s cycle)
+    const cyc = S.t + 20, p = cyc % 50, n = Math.floor(cyc / 50);
+    const cs = ['TRS 214','TRS 307','TRS 129','TRS 455'][n % 4];
+    let pos = null, alt = '';
+    if (p < 30){ const q = at(PATH.arr, plen(PATH.arr) * p / 30); pos = q; alt = Math.round(30 + (1 - p/30) * 1100) + ' ft'; }
+    else if (p < 38){ pos = at(PATH.roll, plen(PATH.roll) * ease((p - 30) / 8)); alt = 'GND'; }
+    else if (p < 44){ pos = at(PATH.taxi, plen(PATH.taxi) * (p - 38) / 6); alt = 'TAXI'; }
+    show(G.arr, !!pos && layerOn('L-adsb'));
+    if (pos){ place(G.arr, pos[0], pos[1], pos[2]); G.arr.t.textContent = cs + ' · ' + alt; }
+
+    // departure
+    const d = S.dep;
+    let dp;
+    if (d.state === 'hold') dp = [662, 372, -Math.PI/2];
+    else if (d.state === 'roll') dp = at(PATH.dRoll, plen(PATH.dRoll) * ease(clamp((S.t - d.t0) / 6, 0, 1)));
+    else dp = at(PATH.dClimb, plen(PATH.dClimb) * clamp((S.t - d.t0 - 6) / 8, 0, 1));
+    place(G.dep, dp[0], dp[1], dp[2]);
+    show(G.dep, layerOn('L-adsb'));
+    G.dep.t.textContent = d.cs + ' · ' + (d.state === 'hold' ? (S.atcHold ? 'HOLD' : 'HOLDING PT') : d.state === 'roll' ? 'T/O ROLL' : Math.round((S.t - d.t0 - 6) * 160) + ' ft');
+
+    // UAS
+    if (S.uas && !S.uasLanded){
+      place(G.uas, S.uas.x, S.uas.y);
+      G.uas.t.textContent = 'TRK-07 · UAS · ' + Math.round(S.uasAlt) + ' m';
+      G.trail.setAttribute('points', S.uas.trail.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' '));
+    }
+    // QRT
+    const qp = at(PATH.qrt, S.qrtD); place(G.qrt, qp[0], qp[1]);
+    G.qrt.t.textContent = S.qrtArrived ? 'QRT-2 · ON SCENE' : S.qrtGo ? 'QRT-2 · EN ROUTE' : 'QRT-2';
+    // ISR
+    place(G.isr, S.isr[0], S.isr[1]);
+    G.isr.t.textContent = 'ISR-1' + (S.isrState === 'shadow' ? ' · SHADOW' : S.isrState === 'out' ? ' · OUTBOUND' : S.isrState === 'rtb' ? ' · RTB' : '');
+    // birds
+    if (S.birds){
+      place(G.birds, S.birds.x, S.birds.y);
+      G.birds.dots.forEach((c, i) => {
+        const a = i * 0.7 + S.t * (0.5 + (i % 3) * .2);
+        c.setAttribute('cx', (Math.cos(a) * (8 + i*1.6)).toFixed(1));
+        c.setAttribute('cy', (Math.sin(a * 1.3) * (5 + i)).toFixed(1));
+      });
+    }
+
+    // HUD + clocks (throttled)
+    if (realT - lastLive > 200){
+      lastLive = realT;
+      $('#clock').textContent = 'UTC ' + utc();
+      $('#simt').textContent = 'T+' + fmt(S.t);
+      let tracks = 1 + (pos ? 1 : 0) + (S.uas && !S.uasLanded ? 1 : 0) + (S.birds ? 1 : 0) + (S.isrState !== 'pad' ? 1 : 0) + 1;
+      $('#hudTracks').textContent = String(tracks).padStart(2, '0');
+      document.querySelectorAll('[data-age]').forEach(n => { const i = getInc(n.dataset.age); if (i) n.textContent = 'T+' + fmt(i.created); });
+      updateLive();
+    }
+  }
+
+  // ---------- rendering ----------
+  function renderAll(){ renderQueue(); renderDetail(); renderRunway(); renderThreat(); }
+
+  function renderThreat(){
+    const open = S.incidents.filter(i => i.status !== 'closed');
+    const top = open.reduce((m, i) => SEV_RANK[i.sev] > SEV_RANK[m] ? i.sev : m, 'low');
+    const l = open.length ? top : 'low';
+    const el_ = $('#threat'); el_.dataset.l = l;
+    $('#threatTxt').textContent = 'Threat · ' + (open.length ? SEV_TXT[l] : 'Normal');
+  }
+
+  function renderQueue(){
+    const open = S.incidents.filter(i => i.status !== 'closed').sort((a, b) => SEV_RANK[b.sev] - SEV_RANK[a.sev]);
+    const closed = S.incidents.filter(i => i.status === 'closed');
+    $('#qcount').textContent = open.length;
+    const row = i => `<button class="q-item ${i.id === S.sel ? 'sel' : ''} ${i.status === 'closed' ? 'closed' : ''}" data-id="${i.id}" data-sev="${i.sev}">
+        <span class="bar"></span>
+        <span><span class="q-top"><span>${i.id} · ${i.status === 'closed' ? 'Closed' : SEV_TXT[i.sev]}</span><span data-age="${i.id}">T+${fmt(i.created)}</span></span>
+        <span class="q-title" style="display:block">${i.title}</span><span class="q-zone" style="display:block">${i.zone}</span></span>
+      </button>`;
+    $('#queue').innerHTML = S.incidents.length ? open.map(row).join('') + closed.map(row).join('') : '<div class="q-empty">No alerts. All sectors nominal.</div>';
+  }
+
+  function renderDetail(){
+    const inc = S.sel && getInc(S.sel);
+    const box = $('#detail');
+    if (!inc){
+      $('#dId').textContent = '';
+      box.innerHTML = `<div class="d-title">Airfield nominal</div><div class="d-zone">Monitoring 14 sensors across 6 perimeter sectors and both runway corridors. Alerts will appear in the queue.</div>`;
+      renderFusion(null); return;
+    }
+    $('#dId').textContent = inc.id;
+    const sv = inc.status === 'closed' ? 'closed' : inc.sev;
+    let reads = '';
+    if (inc.type === 'uas') reads = `
+      <div class="reads">
+        <div class="read"><div class="k">Confidence</div><div class="val" id="r-conf">–</div></div>
+        <div class="read"><div class="k">Altitude AGL</div><div class="val" id="r-alt">–</div></div>
+        <div class="read"><div class="k">Ground speed</div><div class="val" id="r-spd">–</div></div>
+        <div class="read"><div class="k">To 27L threshold</div><div class="val" id="r-thr">–</div></div>
+        <div class="read risk"><div style="display:flex;justify-content:space-between"><span class="k">Airspace risk</span><span class="k" id="r-risk" style="color:#fff">–</span></div><div class="rb"><i id="r-riskbar"></i></div></div>
+      </div>`;
+    else if (inc.type === 'fence') reads = `
+      <div class="reads">
+        <div class="read"><div class="k">Sensor</div><div class="val">FZ-N2<small>fibre</small></div></div>
+        <div class="read"><div class="k">Segment</div><div class="val">412<small>m mark</small></div></div>
+      </div>`;
+    else if (inc.type === 'birds') reads = `
+      <div class="reads">
+        <div class="read"><div class="k">Flock size</div><div class="val">~40</div></div>
+        <div class="read"><div class="k">Height</div><div class="val">60–150<small>m</small></div></div>
+      </div>`;
+    const steps = stepsFor(inc);
+    const items = steps.map((s, n) => {
+      const done = inc.done[s.k], en = s.en();
+      const cls = done ? 'done' : (en && inc.status !== 'closed') ? '' : 'wait';
+      const st = done ? 'Done' : inc.status === 'closed' ? '—' : en ? 'Execute' : (s.wait || 'Waiting');
+      return `<li class="step ${cls}"><button data-k="${s.k}" ${done || !en || inc.status === 'closed' ? 'disabled' : ''}>
+        <span class="num">${done ? '✓' : n + 1}</span><span><span class="lab">${s.label}</span><span class="sub">${s.sub}</span></span><span class="st">${st}</span></button></li>`;
+    }).join('');
+    const locked = inc.type === 'uas' ? `<li class="step locked"><button disabled><span class="num">⌀</span><span><span class="lab">RF mitigation (jamming)</span><span class="sub">Authorised agency only — not available to airport operator</span></span><span class="st">Locked</span></button></li>` : '';
+    const sop = { uas:'SOP-UAS-03', fence:'SOP-PER-01', birds:'SOP-WLD-02' }[inc.type];
+    box.innerHTML = `
+      <div class="d-head"><span class="sev ${sv}">${SEV_TXT[sv]}</span><span class="k">Opened T+${fmt(inc.created)}</span></div>
+      <div class="d-title">${inc.title}</div>
+      <div class="d-zone">${inc.zone}</div>
+      ${reads}
+      ${inc.note ? `<div class="note">${inc.note}</div>` : ''}
+      <div class="sec"><span class="k">Response</span><span class="k">${sop}</span></div>
+      <ol class="steps" id="steps">${items}${locked}</ol>
+      ${inc.status === 'closed' ? '<div class="closedmsg">✓ Incident closed · evidence pack sealed</div>' : ''}`;
+    renderFusion(inc);
+    updateLive();
+  }
+
+  function renderFusion(inc){
+    $('#fusionTitle').textContent = inc ? 'Sensor fusion · ' + (inc.type === 'uas' ? 'TRK-07' : inc.id) : 'Sensor fusion';
+    const lanes = inc ? inc.lanes : [{n:'RADAR', v:.99, txt:'nominal'},{n:'RF', v:.99, txt:'nominal'},{n:'EO/IR', v:.99, txt:'nominal'},{n:'ADS-B', v:.99, txt:'nominal'}];
+    $('#fusion').innerHTML = lanes.map(l => `<div class="lane"><span class="n">${l.n}</span><span class="b"><i style="width:${(l.v || 0) * 100}%"></i></span><span class="v ${l.v ? '' : 'off'}">${l.txt && (!l.v || !inc) ? l.txt : l.v ? Math.round(l.v * 100) + '%' : '—'}</span></div>`).join('');
+  }
+
+  function updateLive(){
+    const inc = S.sel && getInc(S.sel);
+    if (!inc || inc.type !== 'uas') return;
+    const c = $('#r-conf'); if (!c) return;
+    const conf = Math.max(...inc.lanes.filter(l => l.v).map(l => l.v));
+    c.innerHTML = Math.round(conf * 1000) / 10 + '<small>%</small>';
+    if (S.uasLanded){
+      $('#r-alt').innerHTML = '0<small>m · landed</small>'; $('#r-spd').innerHTML = '0<small>m/s</small>';
+    } else {
+      $('#r-alt').innerHTML = Math.round(S.uasAlt) + '<small>m</small>';
+      $('#r-spd').innerHTML = (S.recall ? 16.4 : 12.8 + Math.sin(S.t) * 1.4).toFixed(1) + '<small>m/s</small>';
+    }
+    $('#r-thr').innerHTML = S.uas ? km([S.uas.x, S.uas.y], THR27L).toFixed(2) + '<small>km</small>' : '–';
+    const r = Math.round(uasRisk() * 100);
+    $('#r-risk').textContent = r + ' / 100' + (S.inCorr && !S.uasLanded ? ' · in corridor' : '');
+    $('#r-riskbar').style.width = r + '%';
+  }
+
+  function renderRunway(){
+    $('#rwB').className = 'tag ' + (S.atcHold ? 'hold' : 'ok');
+    $('#rwB').textContent = S.atcHold ? 'Departures · hold' : 'Departures · active';
+    const bird = S.incidents.find(i => i.type === 'birds' && i.status !== 'closed');
+    $('#rwA').className = 'tag ' + (bird ? 'warn' : 'ok');
+    $('#rwA').textContent = bird ? 'Arrivals · bird advisory' : 'Arrivals · active';
+    $('#atc').innerHTML = S.atc.length ? S.atc.map(m => `<div><span class="d ${m.d}">${m.d === 'out' ? 'OUT' : 'TWR'}</span><span>${m.msg}</span></div>`).join('')
+      : '<div><span class="d in">TWR</span><span>Link nominal · no active coordination</span></div>';
+  }
+
+  function log(who, msg, cls){
+    S.log.unshift({ t:'T+' + fmt(S.t), who, msg, cls:cls || '' });
+    if (S.log.length > 80) S.log.pop();
+    $('#log').innerHTML = S.log.map(l => `<div><span class="t">${l.t}</span><span class="w">${l.who}</span><span class="${l.cls}">${l.msg}</span></div>`).join('');
+  }
+
+  function select(id){ if (getInc(id)){ S.sel = id; renderQueue(); renderDetail(); } }
+
+  // ---------- layers ----------
+  function layerOn(id){ const cb = document.querySelector(`[data-layer="${id}"]`); return !cb || cb.checked; }
+  function applyLayers(){
+    document.querySelectorAll('.layers input').forEach(cb => {
+      const g = document.getElementById(cb.dataset.layer);
+      if (g) g.style.display = cb.checked ? '' : 'none';
+    });
+  }
+
+  // ---------- events ----------
+  $('#queue').addEventListener('click', e => { const b = e.target.closest('.q-item'); if (b) select(b.dataset.id); });
+  $('#detail').addEventListener('click', e => {
+    const b = e.target.closest('.step button[data-k]'); if (!b || b.disabled) return;
+    const inc = getInc(S.sel); const s = stepsFor(inc).find(x => x.k === b.dataset.k);
+    if (!s || inc.done[s.k] || !s.en()) return;
+    inc.done[s.k] = true; s.run(); renderAll();
+  });
+  document.querySelectorAll('.layers input').forEach(cb => cb.addEventListener('change', applyLayers));
+  $('#map').addEventListener('click', e => { if (e.target.id === 'fenceN2') select('INC-0413'); });
+  $('#pause').addEventListener('click', () => {
+    S.paused = !S.paused;
+    $('#pause').textContent = S.paused ? 'Resume' : 'Pause';
+    $('#pause').setAttribute('aria-pressed', String(S.paused));
+  });
+  document.querySelectorAll('[data-sp]').forEach(b => b.addEventListener('click', () => {
+    S.speed = +b.dataset.sp;
+    document.querySelectorAll('[data-sp]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  }));
+  $('#restart').addEventListener('click', reset);
+
+  // ---------- loop ----------
+  reset();
+  let last = performance.now();
+  function frame(now){
+    const dt = Math.min(.25, (now - last) / 1000); last = now;
+    if (!S.paused) update(dt * S.speed);
+    draw(now);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
