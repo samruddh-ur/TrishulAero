@@ -38,6 +38,35 @@
     onScroll();
   }
 
+  /* ---------- 2b. MOBILE MENU --------------------------- */
+  // Built here so every page sharing the nav markup gets the same button.
+  const navLinks = nav && nav.querySelector('.nav__links');
+  if (navLinks) {
+    navLinks.id = navLinks.id || 'nav-links';
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'nav__toggle';
+    toggle.setAttribute('aria-controls', navLinks.id);
+    toggle.innerHTML = '<span></span><span></span><span></span>';
+    const setMenu = (open) => {
+      nav.classList.toggle('is-open', open);
+      toggle.setAttribute('aria-expanded', String(open));
+      toggle.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+    };
+    setMenu(false);
+    nav.appendChild(toggle);
+
+    toggle.addEventListener('click', () => setMenu(!nav.classList.contains('is-open')));
+    navLinks.addEventListener('click', (e) => { if (e.target.closest('a')) setMenu(false); });
+    document.addEventListener('click', (e) => { if (!nav.contains(e.target)) setMenu(false); });
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || !nav.classList.contains('is-open')) return;
+      setMenu(false);
+      toggle.focus();
+    });
+    window.matchMedia('(min-width: 901px)').addEventListener('change', (e) => { if (e.matches) setMenu(false); });
+  }
+
   /* ---------- 3. REVEAL ON SCROLL ----------------------- */
   const io = new IntersectionObserver((entries) => {
     entries.forEach((entry) => {
